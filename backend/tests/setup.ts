@@ -14,3 +14,5 @@ process.env.JWT_REFRESH_SECRET = 'test_refresh_secret_only';
 // origins explicitly so tests never inherit the runner's values.
 process.env.BASE_URL = 'http://localhost:5000';
 process.env.CLIENT_URL = 'http://localhost:5173';
+
+process.env.ANALYTICS_QUEUE_ENABLED = 'false';

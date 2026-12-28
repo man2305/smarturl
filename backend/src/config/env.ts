@@ -90,6 +90,13 @@ function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
 }
 
+function requireBoolean(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  if (raw === 'true' || raw === 'false') return raw === 'true';
+  throw new Error(`[env] ${name} must be true or false`);
+}
+
 const refreshExpiresIn = process.env.JWT_REFRESH_EXPIRES_IN ?? '7d';
 
 export const env = {
@@ -111,6 +118,11 @@ export const env = {
   // so an empty value must not fail a production boot.
   redisUrl: requireEnv('REDIS_URL', '', [], { optional: true }),
   cacheTtl: requireNumber('CACHE_TTL', CACHE_TTL, 1, 31536000),
+
+  analyticsQueue: {
+    enabled: requireBoolean('ANALYTICS_QUEUE_ENABLED', false),
+    inlineWorker: requireBoolean('ANALYTICS_INLINE_WORKER', true),
+  },
 
   rateLimits: {
     api: requireNumber('RATE_LIMIT_MAX', 100, 1, 1000000),
@@ -139,6 +151,10 @@ export const env = {
     audience: process.env.JWT_AUDIENCE ?? 'smarturl-api',
   },
 } as const;
+
+if (env.analyticsQueue.enabled && !env.redisUrl) {
+  throw new Error('[env] ANALYTICS_QUEUE_ENABLED requires REDIS_URL');
+}
 
 // The access-token expiry is only used at sign time; validate it now so a
 // bad value fails the boot instead of every login.

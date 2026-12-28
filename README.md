@@ -135,3 +135,5 @@ Open http://localhost:5173, register an account, and shorten your first link.
 | Backend | Node.js, Express 4, TypeScript, Mongoose, ioredis, jsonwebtoken, bcryptjs, express-validator, express-rate-limit, helmet, geoip-lite, ua-parser-js |
 | Data | MongoDB, Redis |
 | Auth | JWT access + refresh, httpOnly cookie, hashed refresh tokens |
+
+See [minimal scalability upgrades](docs/SCALABILITY.md) for the optional BullMQ queue, distributed rate limits and cache-fill locks.

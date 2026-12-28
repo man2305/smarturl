@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { redisClient } from '../config/redis';
 import { NEGATIVE_CACHE_TTL, UNIQUE_VISITOR_TTL } from '../config/constants';
 import type { IUrlDoc } from '../models/Url.model';
@@ -39,6 +40,33 @@ export function toCachePayload(url: IUrlDoc): CachedShortCode {
  * outages degrade to db-only lookups instead of failing the request.
  */
 export const cacheService = {
+  /** null = lock busy; undefined = Redis unavailable (fall back immediately). */
+  async acquireFillLock(code: string): Promise<string | null | undefined> {
+    const client = redisClient();
+    if (!client) return undefined;
+    const token = randomUUID();
+    try {
+      const result = await client.set(`lock:short:${code}`, token, 'PX', 5000, 'NX');
+      return result === 'OK' ? token : null;
+    } catch {
+      return undefined;
+    }
+  },
+
+  async releaseFillLock(code: string, token: string): Promise<void> {
+    const client = redisClient();
+    if (!client) return;
+    try {
+      // Only the owner can release a lock, even after expiry/re-acquisition.
+      await client.eval(`
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+          return redis.call('DEL', KEYS[1])
+        end
+        return 0
+      `, 1, `lock:short:${code}`, token);
+    } catch { /* lock TTL guarantees eventual release */ }
+  },
+
   async getShortCode(code: string): Promise<CacheLookup> {
     const client = redisClient();
     if (!client) return { status: 'miss' };

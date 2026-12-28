@@ -29,6 +29,7 @@ export async function connectRedis(): Promise<void> {
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
       connectTimeout: 5000,
+      commandTimeout: 1000,
       // Bounded backoff, never give up: a transient outage (common on
       // free tiers / sleeping hosts) must not leave the app DB-only
       // until the next restart. Returning null here would do exactly that.
@@ -40,16 +41,13 @@ export async function connectRedis(): Promise<void> {
       console.warn('[redis] connection lost - falling back to db-only:', err.message);
     });
 
-    // Recovery path: ioredis reconnects in the background (see
-    // retryStrategy above); re-enable the cache when it comes back.
-    // (everConnected keeps the first 'ready' at boot from logging as a
-    // reconnect.)
+    // Recover even when the initial connection attempt failed.
     client.on('ready', () => {
-      if (everConnected && !enabled) {
-        enabled = true;
-        console.log('[redis] reconnected');
-      }
+      if (!enabled && everConnected) console.log('[redis] reconnected');
+      enabled = true;
+      everConnected = true;
     });
+    client.on('close', () => { enabled = false; });
 
     await client.connect();
     await client.ping();

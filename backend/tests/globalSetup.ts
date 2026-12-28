@@ -1,4 +1,4 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,10 +10,10 @@ import { join } from 'node:path';
 // test workers are different processes, so module state cannot be shared).
 export const MONGO_URI_FILE = join(tmpdir(), 'smarturl-test-mongo-uri.txt');
 
-let mongod: MongoMemoryServer | null = null;
+let mongod: MongoMemoryReplSet | null = null;
 
 export async function setup(): Promise<void> {
-  mongod = await MongoMemoryServer.create();
+  mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await writeFile(MONGO_URI_FILE, mongod.getUri(), 'utf8');
 }
 
