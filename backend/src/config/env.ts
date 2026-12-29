@@ -120,7 +120,7 @@ export const env = {
   cacheTtl: requireNumber('CACHE_TTL', CACHE_TTL, 1, 31536000),
 
   analyticsQueue: {
-    enabled: requireBoolean('ANALYTICS_QUEUE_ENABLED', false),
+    enabled: requireBoolean('ANALYTICS_QUEUE_ENABLED', nodeEnv !== 'test'),
     inlineWorker: requireBoolean('ANALYTICS_INLINE_WORKER', true),
   },
 
