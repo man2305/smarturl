@@ -24,11 +24,10 @@ database; Redis failure also falls back. This is best-effort load reduction,
 not correctness locking. Slow fills, lease expiry or Redis outages can result in
 duplicate DB reads. Cache invalidation and atomic cap enforcement stay separate.
 
-## Optional durable analytics queue
+## Core durable analytics queue
 
-Enable only with a BullMQ-compatible Redis (6.2+, noeviction, appropriate
-persistence and capacity) and MongoDB replica set (e.g. Atlas). On standalone
-MongoDB, leave the existing fire-and-forget path enabled. No live infrastructure
+Enabled by default outside tests; requires a BullMQ-compatible Redis (6.2+, noeviction, appropriate
+persistence and capacity) and MongoDB replica set (e.g. Atlas). For standalone MongoDB or isolated tests, explicitly set ANALYTICS_QUEUE_ENABLED=false as a compatibility override. No live infrastructure
 or secrets are changed in this branch.
 
 ```dotenv
