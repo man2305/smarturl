@@ -22,7 +22,7 @@ export async function startTestDb(dbName: string): Promise<void> {
     );
   }
   mongoose.set('strictQuery', true);
-  await mongoose.connect(`${baseUri.replace(/\/$/, '')}/${dbName}`);
+  await mongoose.connect(baseUri, { dbName });
   // Build indexes up front: several tests rely on unique indexes existing
   // (alias races, duplicate registration) rather than on background builds.
   await mongoose.connection.syncIndexes();

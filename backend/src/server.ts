@@ -4,6 +4,7 @@ import { env } from './config/env';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { connectRedis, disconnectRedis } from './config/redis';
 import { startExpirySweeper } from './services/expirySweeper';
+import { startAnalyticsProducer, startAnalyticsWorker, stopAnalyticsQueue } from './services/analyticsQueue';
 
 // Last-resort guards: without these, an unhandled rejection or exception
 // crashes the process with no log line at all. Fail fast — the process
@@ -22,6 +23,8 @@ async function bootstrap(): Promise<void> {
   await connectDatabase();
   await connectRedis();
   startExpirySweeper();
+  startAnalyticsProducer();
+  if (env.analyticsQueue.inlineWorker) startAnalyticsWorker();
 
   const app = createApp();
   const server: Server = app.listen(env.port, () => {
@@ -41,6 +44,7 @@ async function bootstrap(): Promise<void> {
     console.log(`[server] received ${signal}, shutting down gracefully...`);
     server.close(async () => {
       try {
+        await stopAnalyticsQueue();
         await disconnectDatabase();
         await disconnectRedis();
       } catch (err) {

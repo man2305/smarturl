@@ -96,6 +96,15 @@ describe('redis reconnect', () => {
     );
   });
 
+  it('recovers after the initial connection attempt fails', async () => {
+    mockState.failConnect = true;
+    const { connectRedis, isRedisEnabled } = await loadRedis();
+    await connectRedis();
+    expect(isRedisEnabled()).toBe(false);
+    mockState.instances[0].emit('ready');
+    expect(isRedisEnabled()).toBe(true);
+  });
+
   it('stays disabled when REDIS_URL is unset', async () => {
     delete process.env.REDIS_URL;
     const { connectRedis, isRedisEnabled } = await loadRedis();

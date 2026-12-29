@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/ApiError';
 import { resolveShortCode } from '../services/redirect.service';
-import { recordClick } from '../services/analytics.service';
+import { dispatchClick } from '../services/analyticsQueue';
 import { getClientIp } from '../utils/ip';
 import { ALIAS_REGEX } from '../config/constants';
 import { env } from '../config/env';
@@ -11,7 +11,7 @@ import { env } from '../config/env';
  * GET /:shortCode
  *
  * Resolves a slug and 302-redirects to its destination.
- * Analytics are recorded fire-and-forget so telemetry never blocks the user.
+ * Analytics are queued when enabled; otherwise use best-effort background writes.
  * `Cache-Control: no-store` prevents proxies/browsers from caching the 302,
  * which would otherwise swallow future analytics.
  */
@@ -34,7 +34,7 @@ export const redirect = asyncHandler(async (req: Request, res: Response) => {
     return res.redirect(302, `${env.clientUrl}/link-unavailable?reason=inactive`);
   }
 
-  void recordClick({
+  await dispatchClick({
     urlId: result.urlId,
     userId: result.userId,
     shortCode: req.params.shortCode,

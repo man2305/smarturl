@@ -1,5 +1,5 @@
 import { urlRepository } from '../repositories/url.repository';
-import { cacheService, toCachePayload } from './cache.service';
+import { cacheService, toCachePayload, type CacheLookup } from './cache.service';
 import { ApiError } from '../utils/ApiError';
 import { env } from '../config/env';
 
@@ -36,8 +36,7 @@ function isExpired(p: ExpiryCandidate): boolean {
  * cache for the same slug at once (cache stampede), they share one lookup
  * instead of each hitting MongoDB. Entries are removed as soon as the
  * lookup settles, so a later request re-checks the (now populated) cache.
- * This is per-process only: across several API instances each instance
- * still performs one lookup per slug per stampede.
+ * The distributed fill lock below additionally coordinates across processes.
  */
 const inflightLookups = new Map<string, Promise<ResolveResult>>();
 
@@ -57,40 +56,16 @@ const inflightLookups = new Map<string, Promise<ResolveResult>>();
  * that cannot overshoot. Uncapped links keep the cache-only fast path.
  */
 export async function resolveShortCode(code: string): Promise<ResolveResult> {
-  const cached = await cacheService.getShortCode(code);
-
+  const cached = await resolveCached(code);
   let resolved: ResolveResult;
-  if (cached.status === 'negative') {
-    throw ApiError.notFound('Short link not found');
-  }
-
-  if (cached.status === 'hit') {
-    const data = cached.data;
-    // Expiry outranks inactive: a budget-exhausted link is deactivated by
-    // the claim, so a stale cached copy must still report 'expired' —
-    // the link-unavailable page shows different copy per reason.
-    if (isExpired(data)) {
-      await urlRepository.deactivate(data.id);
-      await cacheService.invalidateShortCode(code);
-      return { status: 'expired' };
-    }
-
-    if (!data.isActive) return { status: 'inactive' };
-
-    resolved = {
-      status: 'ok',
-      originalUrl: data.originalUrl,
-      urlId: data.id,
-      userId: data.userId,
-      maxClicks: data.maxClicks,
-      clickClaimed: false,
-    };
+  if (cached) {
+    resolved = cached;
   } else {
     const pending = inflightLookups.get(code);
     if (pending) {
       resolved = await pending;
     } else {
-      const lookup = loadFromDatabase(code);
+      const lookup = loadCoordinated(code);
       inflightLookups.set(code, lookup);
       try {
         resolved = await lookup;
@@ -134,6 +109,44 @@ export async function resolveShortCode(code: string): Promise<ResolveResult> {
   }
   if (!fresh.isActive) return { status: 'inactive' };
   return { status: 'expired' };
+}
+
+async function resolveCached(code: string): Promise<ResolveResult | undefined> {
+  const cached: CacheLookup = await cacheService.getShortCode(code);
+  if (cached.status === 'negative') throw ApiError.notFound('Short link not found');
+  if (cached.status === 'miss') return undefined;
+  const data = cached.data;
+  if (isExpired(data)) {
+    await urlRepository.deactivate(data.id);
+    await cacheService.invalidateShortCode(code);
+    return { status: 'expired' };
+  }
+  if (!data.isActive) return { status: 'inactive' };
+  return {
+    status: 'ok', originalUrl: data.originalUrl, urlId: data.id,
+    userId: data.userId, maxClicks: data.maxClicks, clickClaimed: false,
+  };
+}
+
+/** Best-effort cache fill coordination; never holds up redirects indefinitely. */
+async function loadCoordinated(code: string): Promise<ResolveResult> {
+  const token = await cacheService.acquireFillLock(code);
+  if (token === undefined) return loadFromDatabase(code);
+  if (token === null) {
+    // Another process owns the fill lock. Wait at most 125ms for its cache write.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      const cached = await resolveCached(code);
+      if (cached) return cached;
+    }
+    return loadFromDatabase(code);
+  }
+  try {
+    // A previous owner may have filled the cache between our miss and lock.
+    return (await resolveCached(code)) ?? await loadFromDatabase(code);
+  } finally {
+    await cacheService.releaseFillLock(code, token);
+  }
 }
 
 async function loadFromDatabase(code: string): Promise<ResolveResult> {
