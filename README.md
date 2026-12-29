@@ -77,7 +77,8 @@ A production-ready, full-stack URL shortener with analytics, built as a clean-ar
 ### 1. Infrastructure (MongoDB + Redis)
 
 ```bash
-docker run -d --name smarturl-mongo -p 27017:27017 mongo:7
+docker run -d --name smarturl-mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+docker exec smarturl-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
 docker run -d --name smarturl-redis -p 6379:6379 redis:7-alpine
 ```
 
@@ -136,4 +137,4 @@ Open http://localhost:5173, register an account, and shorten your first link.
 | Data | MongoDB, Redis |
 | Auth | JWT access + refresh, httpOnly cookie, hashed refresh tokens |
 
-See [minimal scalability upgrades](docs/SCALABILITY.md) for the optional BullMQ queue, distributed rate limits and cache-fill locks.
+See [minimal scalability upgrades](docs/SCALABILITY.md) for the default BullMQ queue, distributed rate limits and cache-fill locks.
